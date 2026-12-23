@@ -1,0 +1,1 @@
+{"$schema":"https://schema.tauri.app/config/2","productName":"Study Companion","version":"0.1.0","identifier":"com.example.studycompanion","build":{"beforeDevCommand":"npm run dev","devUrl":"http://localhost:1420","beforeBuildCommand":"npm run build","frontendDist":"../dist"},"app":{"windows":[{"title":"学习小伙伴","width":800,"height":650}]},"bundle":{"active":false}}
