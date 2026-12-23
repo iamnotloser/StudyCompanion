@@ -1,0 +1,19 @@
+# Local development only: bind database to loopback, never reuse credentials in production.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: study
+      POSTGRES_PASSWORD: study_dev_only
+      POSTGRES_DB: study_companion
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - study_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U study -d study_companion"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  study_pgdata:
