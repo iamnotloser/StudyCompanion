@@ -1,19 +1,33 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: #f4f7f2; color: #24362d; font-family: "Microsoft YaHei", sans-serif; }
-main { max-width: 680px; margin: 7vh auto; padding: 40px; background: white; border-radius: 24px; box-shadow: 0 15px 60px #21463412; }
+main { max-width: 760px; margin: 5vh auto; padding: 40px; background: white; border-radius: 24px; box-shadow: 0 15px 60px #21463412; }
 h1 { font-size: 32px; margin-bottom: 12px; }
 h2 { font-size: 20px; margin-top: 30px; }
+h3 { font-size: 15px; margin: 20px 0 8px; }
 p { color: #5c7064; line-height: 1.7; }
 .badge { color: #548664; font-weight: 700; font-size: 13px; }
 .notice { padding: 12px 14px; border-radius: 10px; background: #f1f6ef; font-size: 14px; }
-label { display: block; font-weight: 600; margin: 26px 0 10px; }
-input { width: 100%; padding: 14px; border: 1px solid #cfded1; border-radius: 10px; font-size: 15px; }
+label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 8px; flex: 1; min-width: 0; }
+input, select { width: 100%; padding: 12px; margin-top: 7px; border: 1px solid #cfded1; border-radius: 10px; font-size: 15px; background: white; color: #24362d; }
 button { margin: 16px 8px 0 0; padding: 12px 18px; border: 0; border-radius: 10px; background: #397b55; color: white; font-size: 15px; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 button.secondary { background: #e9f0e8; color: #345640; }
-.card { margin-top: 26px; padding: 4px 20px 20px; background: #f8faf7; border: 1px solid #dbe9dc; border-radius: 14px; }
+.card { margin-top: 22px; padding: 1px 20px 20px; background: #f8faf7; border: 1px solid #dbe9dc; border-radius: 14px; }
 .card ul, .saved { padding-left: 20px; }
 .card li p, .saved li p { margin: 4px 0 12px; }
 .saved li { padding-bottom: 16px; }
 time, .hint { color: #708577; font-size: 13px; }
-@media (max-width: 600px) { main { margin: 0; padding: 25px 20px; border-radius: 0; min-height: 100vh; } }
+.row { display: flex; gap: 14px; align-items: end; }
+.row > button { flex-shrink: 0; margin-bottom: 8px; }
+.task-card { margin-top: 14px; padding: 1px 16px 14px; background: white; border: 1px solid #e2ebe1; border-radius: 12px; }
+.task-head { display: flex; justify-content: space-between; align-items: center; }
+.task-head h3 { margin: 14px 0 0; }
+button.text-button { margin: 10px 0 0; padding: 4px 8px; color: #586d5f; background: transparent; font-size: 13px; }
+.timeline { padding-left: 20px; }
+.timeline li { padding: 0 0 12px 4px; }
+.timeline li span { display: block; margin-top: 4px; color: #708577; font-size: 13px; }
+.timeline li p { margin: 3px 0; }
+.unscheduled { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: #fff6e8; }
+.unscheduled p { margin: 5px 0 0; font-size: 13px; }
+.error { padding: 10px; color: #8b392d; background: #fff0eb; border-radius: 8px; }
+@media (max-width: 600px) { main { margin: 0; padding: 25px 20px; border-radius: 0; min-height: 100vh; } .block-row { flex-wrap: wrap; } }

@@ -35,6 +35,29 @@ class StorageDisabledTest(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("STUDY_TEST_POSTGRES") == "1", "requires local development PostgreSQL")
 class StoragePostgresTest(unittest.TestCase):
+    def test_routine_and_schedule_persist_without_affecting_existing_tables(self):
+        port = int(os.getenv("STUDY_POSTGRES_PORT", "15433"))
+        url = f"postgresql://study:study_dev_only@127.0.0.1:{port}/study_companion"
+        routine_table = "m1_routine_" + uuid4().hex
+        schedule_table = "m1_schedule_" + uuid4().hex
+        schedule_id = str(uuid4())
+        routine = {"start": "09:00", "end": "18:00", "unavailable": [{"start": "12:00", "end": "13:00"}]}
+        plan = {"schedule": {"date": "2030-01-02", "tasks": [], "unscheduled": []}, "mode": "mock"}
+        with patch.dict(os.environ, {"DEV_STORAGE_ENABLED": "true", "DATABASE_URL": url}):
+            try:
+                self.assertIsNone(storage.get_routine(table=routine_table))
+                storage.save_routine(routine, table=routine_table)
+                self.assertEqual(storage.get_routine(table=routine_table), routine)
+                saved = storage.save_schedule(schedule_id, plan, table=schedule_table)
+                self.assertEqual(storage.save_schedule(schedule_id, plan, table=schedule_table), saved)
+                self.assertEqual(storage.list_schedules(table=schedule_table), [saved])
+                with self.assertRaises(storage.PlanConflictError):
+                    storage.save_schedule(schedule_id, {"different": True}, table=schedule_table)
+            finally:
+                with psycopg2.connect(url) as conn, conn.cursor() as cursor:
+                    for table in (routine_table, schedule_table):
+                        cursor.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(sql.Identifier(table)))
+
     def test_confirm_plan_is_persistent_and_idempotent(self):
         port = int(os.getenv("STUDY_POSTGRES_PORT", "15433"))
         url = f"postgresql://study:study_dev_only@127.0.0.1:{port}/study_companion"

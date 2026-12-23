@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Annotated
+from typing import Literal
 from uuid import UUID
 
 load_dotenv(Path(__file__).resolve().parents[3] / ".env", override=False)
@@ -13,6 +14,7 @@ load_dotenv(Path(__file__).resolve().parents[3] / ".env", override=False)
 from .graph import graph
 from . import memory, storage
 from .planner import PlanItem
+from .scheduling import Routine, ScheduleRequest, schedule
 
 app = FastAPI(title="Study Companion M0", version="0.1.0")
 app.add_middleware(
@@ -38,6 +40,13 @@ class MemoryRequest(BaseModel):
 class ConfirmPlanRequest(BaseModel):
     id: UUID
     tasks: list[PlanItem] = Field(min_length=1, max_length=20)
+
+
+class ConfirmScheduleRequest(BaseModel):
+    id: UUID
+    request: ScheduleRequest
+    notes: list[PlanItem] = Field(min_length=1, max_length=20)
+    mode: Literal["mock", "openai"]
 
 
 @app.get("/health")
@@ -87,6 +96,55 @@ def confirm_plan(request: ConfirmPlanRequest):
         raise HTTPException(status_code=409, detail="计划编号已使用，请重新生成草案。") from None
     except Exception:
         raise HTTPException(status_code=503, detail="本地计划存储不可用或未启用。") from None
+
+
+@app.get("/api/dev/routine")
+def get_routine():
+    try:
+        return {"routine": storage.get_routine()}
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法读取作息设置。") from None
+
+
+@app.post("/api/dev/routine")
+def update_routine(routine: Routine):
+    try:
+        return {"routine": storage.save_routine(routine.model_dump(mode="json"))}
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法保存作息设置。") from None
+
+
+@app.post("/api/dev/schedule")
+def draft_schedule(request: ScheduleRequest):
+    try:
+        result = graph.invoke({"tasks": [task.title for task in request.tasks], "draft": [], "mode": ""})
+        return {"status": "draft", "mode": result["mode"], "request": request.model_dump(mode="json"),
+                "notes": result["draft"], "schedule": schedule(request, result["draft"])}
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法生成计划，请检查模型配置。") from None
+
+
+@app.post("/api/dev/schedules")
+def confirm_schedule(payload: ConfirmScheduleRequest):
+    notes = [note.model_dump() for note in payload.notes]
+    if [note["title"] for note in notes] != [task.title for task in payload.request.tasks]:
+        raise HTTPException(status_code=422, detail="草案与任务不匹配。")
+    data = {"schedule": schedule(payload.request, notes), "mode": payload.mode,
+            "request": payload.request.model_dump(mode="json")}
+    try:
+        return storage.save_schedule(str(payload.id), data)
+    except storage.PlanConflictError:
+        raise HTTPException(status_code=409, detail="计划编号已使用，请重新生成草案。") from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法保存计划，请检查本地数据库。") from None
+
+
+@app.get("/api/dev/schedules")
+def get_schedules():
+    try:
+        return {"schedules": storage.list_schedules()}
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法读取计划，请检查本地数据库。") from None
 
 
 @app.get("/api/dev/memories")
