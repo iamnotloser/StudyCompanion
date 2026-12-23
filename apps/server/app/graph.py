@@ -1,16 +1,18 @@
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from .planner import plan_tasks
 
 
 class PlanState(TypedDict):
     tasks: list[str]
     draft: list[dict[str, str]]
+    mode: str
 
 
 def make_draft(state: PlanState) -> dict:
-    # A deterministic stub to exercise the workflow, not an AI-generated plan.
-    return {"draft": [{"title": task, "note": "待用户安排时间"} for task in state["tasks"]]}
+    mode, draft = plan_tasks(state["tasks"])
+    return {"draft": draft, "mode": mode}
 
 
 def build_graph():

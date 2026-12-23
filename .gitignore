@@ -12,3 +12,4 @@ target/
 *.sqlite*
 .npm-cache/
 .mem0-dev/
+.dev-tools/

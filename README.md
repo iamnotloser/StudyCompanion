@@ -1,10 +1,21 @@
 # 养成系 AI 学习助理 — M0
 
-M0 提供 Windows 桌面工程骨架、FastAPI 健康检查，以及无密钥即可运行的 LangGraph 规划测试。**真实模型调用、PostgreSQL 和应用内 Mem0 尚未接入**；LangSmith 需要用户自行配置并验证。不要输入真实用户隐私数据。
+项目提供 Windows 桌面工程骨架、FastAPI 和 LangGraph 规划测试。默认配置不使用云服务或存储；开启本地存储后，用户可以确认草案并保存。真实模型已用虚构任务验证，真实向量服务和 LangSmith 尚未端到端验证。当前为开发预览，不要输入真实用户隐私数据。
 
 ## 换电脑继续
 
-通过私有 Git 仓库同步源代码（仓库需要你自行创建并授权），另一台电脑克隆后按下方步骤安装依赖。Git 不会自动同步聊天、数据库、模型资产或 `.env`；勿提交密钥。可复制 `.env.example` 到项目根目录的 `.env`，按需配置 LangSmith；保持默认值则不会开启追踪。真实模型和数据库配置暂未接入。
+通过 Git 仓库同步源代码，另一台电脑克隆后按下方步骤安装依赖。Git 不会自动同步聊天、数据库、模型资产、密钥或 `.env`；勿提交密钥。可复制 `.env.example` 到项目根目录的 `.env`，保持默认值不会开启云服务、存储或追踪。本机数据库保存在 Docker 数据卷，跨设备数据同步尚未实现。
+
+## 可选开发功能
+
+以下接口没有账号认证，仅用于本机虚构数据测试；务必只监听 `127.0.0.1`，不要开放到网络。
+
+- 任务与计划存储：启动数据库，并在根目录的 `.env` 中设置 `DEV_STORAGE_ENABLED=true` 和 `DATABASE_URL`。界面可以确认草案并查看保存的计划；另提供 `GET/POST /api/dev/tasks` 和 `GET/POST /api/dev/plans`。数据保存在本机 PostgreSQL。
+- 开发记忆：在任务存储设置之外，设置 `DEV_MEMORY_ENABLED=true`、`OPENAI_API_KEY`、`MEM0_EMBEDDING_MODEL` 和 `MEM0_EMBEDDING_DIMENSIONS`。使用 `GET/POST /api/dev/memories` 和 `DELETE /api/dev/memories/{id}`。写入文字会发送到所配置的向量模型服务商，向量保存在 PostgreSQL，Mem0 操作历史保存在本机 `.mem0-dev`；接口删除记忆不保证清除历史记录。首次配置后不要随意更改向量维度，否则现有集合可能不兼容。
+- 云模型：将 `APP_MODE` 设为 `openai`，填写 `OPENAI_API_KEY`、`OPENAI_MODEL`，按需填写 `OPENAI_BASE_URL`。任务文字会发送给所选服务商，接口需要支持聊天补全及 JSON 对象输出；费用和数据处理由该服务商决定。默认 `mock` 不调用模型。
+- LangSmith：可选择设置 `LANGSMITH_TRACING=true`、`LANGSMITH_API_KEY` 和项目名。启用后，任务和模型调用内容可能上传到 LangSmith，只能用虚构数据测试。上述真实服务及其追踪仍需凭据和服务商配置后验证。
+
+配置或密钥变更后重启后端。密钥只填本机 `.env`，不要发送到聊天或提交仓库。
 
 ## 后端（Windows PowerShell）
 
@@ -13,12 +24,22 @@ cd apps/server
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --reload --port 8000
+python -m uvicorn app.main:app --reload --port 19001
 ```
 
 运行 `python -m unittest -v` 可执行后端测试；其中 Mem0 测试使用临时 Qdrant 数据、模拟向量和虚构用户，禁用遥测，不检验真实语义效果。
 
-浏览 http://127.0.0.1:8000/docs 可调用 `GET /health` 和 `POST /api/dev/plan`。测试仅使用虚构的任务；此阶段不提供真实用户认证，也不要对公网开放。
+本地 PostgreSQL 启动后，可在 `apps/server` 目录运行以下可选测试，验证 Mem0 与数据库的连接、跨实例读取、用户过滤和删除：
+
+```powershell
+$env:STUDY_TEST_POSTGRES = "1"
+python -m unittest -v test_mem0_postgres
+Remove-Item Env:STUDY_TEST_POSTGRES
+```
+
+测试只连接本机开发数据库，使用随机名称的临时表、虚构数据和模拟向量，并在结束时清理该表。如果数据库端口已通过 `STUDY_POSTGRES_PORT` 修改，运行测试时也要设置相同的环境变量。测试不验证真实语义效果或生产环境的访问隔离；记忆功能目前只有开发接口，还没有接入界面。
+
+浏览 http://127.0.0.1:19001/docs 可调用 `GET /health` 和 `POST /api/dev/plan`。测试仅使用虚构的任务；此阶段不提供真实用户认证，也不要对公网开放。
 
 ## 前端
 
@@ -30,17 +51,28 @@ npm ci
 npm run tauri dev
 ```
 
-也可运行 `npm run dev` 在浏览器查看界面；桌面打包还需安装 Tauri 官方文档要求的 Windows 依赖。前端默认连接本机 8000 端口。
+如果 Rust 安装在本项目的 `.dev-tools` 而没有加入系统 PATH，可在项目根目录先设置当前 PowerShell 会话，再运行上述前端命令：
+
+```powershell
+$env:RUSTUP_HOME = Join-Path (Get-Location) '.dev-tools\rustup'
+$env:CARGO_HOME = Join-Path (Get-Location) '.dev-tools\cargo'
+$env:Path = (Join-Path $env:CARGO_HOME 'bin') + ';' + $env:Path
+```
+
+这个目录不包含在 Git 仓库中；其他电脑需要自己安装 Rust 和 Windows 构建工具。
+
+也可运行 `npm run dev` 后访问 http://127.0.0.1:19000 查看界面；桌面打包还需安装 Tauri 官方文档要求的 Windows 依赖。前端默认连接本机 19001 端口。Windows 可能保留部分端口；如果启动时报端口占用或权限错误，检查端口和系统排除范围，再同步修改前端、后端 CORS、Tauri 配置与启动命令。
 
 ## 已验证的范围
 
 - 后端模拟工作流和输入验证测试通过；本机 HTTP 健康检查和草案接口可用。
 - React 前端已通过 TypeScript 和 Vite 构建。
-- Tauri 桌面窗口、真实模型、Mem0、PostgreSQL 和 LangSmith 追踪尚未完成端到端验证。
+- 在新电脑上，前后端 HTTP 测试、前端构建、后端测试、PostgreSQL + pgvector 基础查询及 Mem0 的 PostgreSQL 离线集成测试通过。真实模型已用虚构任务验证，界面的草案确认和本地保存流程也已验证。
+- 开发记忆和任务接口已使用本机 PostgreSQL、虚构数据和模拟向量做集成测试；真实嵌入服务未验证。Tauri 桌面窗口和 LangSmith 追踪尚未完成端到端验证。
 
 ## 后续 M0 待完成
 
-- 安装并验证 Rust、Windows 构建依赖和 Docker。
-- 安装 Docker 后可用 `docker compose -f infra/compose.yaml up -d` 启动仅供本机开发的 PostgreSQL + pgvector；尚未在本机验证。进一步将业务数据和 Mem0 接入该数据库，明确模型、向量化服务与存储各自的数据流。
-- 增加真实模型适配，配置 LangSmith 并用虚构数据验证追踪。
+- Rust 已在本机项目的 `.dev-tools` 中安装；仍需安装微软 C++ 构建工具并验证 Tauri 桌面窗口。跨电脑需分别安装工具链。
+- 可用 `docker compose -p study-companion -f infra/compose.yaml up -d` 启动仅供本机开发的 PostgreSQL + pgvector，默认绑定本机 15433 端口；可用环境变量 `STUDY_POSTGRES_PORT` 调整端口，并同步调整数据库连接配置。进一步将业务数据和 Mem0 接入该数据库，明确模型、向量化服务与存储各自的数据流。
+- 配置 LangSmith，使用虚构数据验证真实模型调用和追踪。
 - 将开发环境与密钥保存在本地；跨设备数据同步需另行设计。
