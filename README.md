@@ -6,6 +6,8 @@
 
 通过 Git 仓库同步源代码，另一台电脑克隆后按下方步骤安装依赖。Git 不会自动同步聊天、数据库、模型资产、密钥或 `.env`；勿提交密钥。可复制 `.env.example` 到项目根目录的 `.env`，保持默认值不会开启云服务、存储或追踪。本机数据库保存在 Docker 数据卷，跨设备数据同步尚未实现。
 
+详细的另一台电脑环境配置与排错步骤见 [Windows 换机指南](docs/windows-setup.md)；尚未在另一台电脑实测。
+
 ## 可选开发功能
 
 以下接口没有账号认证，仅用于本机虚构数据测试；务必只监听 `127.0.0.1`，不要开放到网络。
@@ -13,7 +15,7 @@
 - 任务与计划存储：启动数据库，并在根目录的 `.env` 中设置 `DEV_STORAGE_ENABLED=true` 和 `DATABASE_URL`。界面可以确认草案并查看保存的计划；另提供 `GET/POST /api/dev/tasks` 和 `GET/POST /api/dev/plans`。数据保存在本机 PostgreSQL。
 - 开发记忆：在任务存储设置之外，设置 `DEV_MEMORY_ENABLED=true`、`OPENAI_API_KEY`、`MEM0_EMBEDDING_MODEL` 和 `MEM0_EMBEDDING_DIMENSIONS`。使用 `GET/POST /api/dev/memories` 和 `DELETE /api/dev/memories/{id}`。写入文字会发送到所配置的向量模型服务商，向量保存在 PostgreSQL，Mem0 操作历史保存在本机 `.mem0-dev`；接口删除记忆不保证清除历史记录。首次配置后不要随意更改向量维度，否则现有集合可能不兼容。
 - 云模型：将 `APP_MODE` 设为 `openai`，填写 `OPENAI_API_KEY`、`OPENAI_MODEL`，按需填写 `OPENAI_BASE_URL`。任务文字会发送给所选服务商，接口需要支持聊天补全及 JSON 对象输出；费用和数据处理由该服务商决定。默认 `mock` 不调用模型。
-- LangSmith：可选择设置 `LANGSMITH_TRACING=true`、`LANGSMITH_API_KEY` 和项目名。启用后，任务和模型调用内容可能上传到 LangSmith，只能用虚构数据测试。上述真实服务及其追踪仍需凭据和服务商配置后验证。
+- LangSmith：可选择设置 `LANGSMITH_TRACING=true`、`LANGSMITH_API_KEY` 和项目名。启用后，任务和模型调用内容可能上传到 LangSmith，只能用虚构数据测试。在 `apps/server` 目录运行 `python -m app.check_tracing`，脚本会用虚构任务调用已配置的模型，并检查远端是否出现工作流节点和模型调用；这会产生模型调用费用。执行后建议把 `LANGSMITH_TRACING` 设回 `false` 并重启后端。
 
 配置或密钥变更后重启后端。密钥只填本机 `.env`，不要发送到聊天或提交仓库。
 
@@ -38,6 +40,16 @@ Remove-Item Env:STUDY_TEST_POSTGRES
 ```
 
 测试只连接本机开发数据库，使用随机名称的临时表、虚构数据和模拟向量，并在结束时清理该表。如果数据库端口已通过 `STUDY_POSTGRES_PORT` 修改，运行测试时也要设置相同的环境变量。测试不验证真实语义效果或生产环境的访问隔离；记忆功能目前只有开发接口，还没有接入界面。
+
+如需重新验证真实向量服务，在本机 `.env` 配置向量模型、维度和服务密钥，并启动数据库后，在 `apps/server` 执行：
+
+```powershell
+$env:STUDY_TEST_REAL_EMBEDDINGS = "1"
+python -m unittest -v test_mem0_live
+Remove-Item Env:STUDY_TEST_REAL_EMBEDDINGS
+```
+
+此测试会将虚构英文文本发送给配置的向量服务商并产生少量费用；它使用独立临时表和本地临时历史文件，完成后清理。默认测试不会调用真实向量服务。
 
 浏览 http://127.0.0.1:19001/docs 可调用 `GET /health` 和 `POST /api/dev/plan`。测试仅使用虚构的任务；此阶段不提供真实用户认证，也不要对公网开放。
 
@@ -68,7 +80,7 @@ $env:Path = (Join-Path $env:CARGO_HOME 'bin') + ';' + $env:Path
 - 后端模拟工作流和输入验证测试通过；本机 HTTP 健康检查和草案接口可用。
 - React 前端已通过 TypeScript 和 Vite 构建。
 - 在新电脑上，前后端 HTTP 测试、前端构建、后端测试、PostgreSQL + pgvector 基础查询及 Mem0 的 PostgreSQL 离线集成测试通过。真实模型已用虚构任务验证，界面的草案确认和本地保存流程也已验证。
-- 开发记忆和任务接口已使用本机 PostgreSQL、虚构数据和模拟向量做集成测试；真实嵌入服务未验证。已在本机编译并打开 Tauri 开发窗口，用虚构任务验证模型生成草案；LangSmith 追踪尚未完成端到端验证。
+- 开发记忆和任务接口已使用本机 PostgreSQL、虚构数据和模拟向量做集成测试；也已使用虚构数据验证真实向量服务的写入、检索、用户过滤和删除。已在本机编译并打开 Tauri 开发窗口，用虚构任务验证模型生成草案；LangSmith 追踪尚未完成端到端验证。
 
 ## 后续 M0 待完成
 
