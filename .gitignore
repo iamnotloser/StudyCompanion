@@ -13,3 +13,4 @@ target/
 .npm-cache/
 .mem0-dev/
 .dev-tools/
+apps/desktop/src-tauri/gen/

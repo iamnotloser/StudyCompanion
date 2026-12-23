@@ -68,11 +68,11 @@ $env:Path = (Join-Path $env:CARGO_HOME 'bin') + ';' + $env:Path
 - 后端模拟工作流和输入验证测试通过；本机 HTTP 健康检查和草案接口可用。
 - React 前端已通过 TypeScript 和 Vite 构建。
 - 在新电脑上，前后端 HTTP 测试、前端构建、后端测试、PostgreSQL + pgvector 基础查询及 Mem0 的 PostgreSQL 离线集成测试通过。真实模型已用虚构任务验证，界面的草案确认和本地保存流程也已验证。
-- 开发记忆和任务接口已使用本机 PostgreSQL、虚构数据和模拟向量做集成测试；真实嵌入服务未验证。Tauri 桌面窗口和 LangSmith 追踪尚未完成端到端验证。
+- 开发记忆和任务接口已使用本机 PostgreSQL、虚构数据和模拟向量做集成测试；真实嵌入服务未验证。已在本机编译并打开 Tauri 开发窗口，用虚构任务验证模型生成草案；LangSmith 追踪尚未完成端到端验证。
 
 ## 后续 M0 待完成
 
-- Rust 已在本机项目的 `.dev-tools` 中安装；仍需安装微软 C++ 构建工具并验证 Tauri 桌面窗口。跨电脑需分别安装工具链。
+- Rust 已在本机项目的 `.dev-tools` 中安装，微软 C++ 构建工具和 Windows SDK 已安装并用于启动 Tauri 开发窗口。跨电脑需分别安装工具链；安装包打包和另一台电脑的运行仍待验证。
 - 可用 `docker compose -p study-companion -f infra/compose.yaml up -d` 启动仅供本机开发的 PostgreSQL + pgvector，默认绑定本机 15433 端口；可用环境变量 `STUDY_POSTGRES_PORT` 调整端口，并同步调整数据库连接配置。进一步将业务数据和 Mem0 接入该数据库，明确模型、向量化服务与存储各自的数据流。
 - 配置 LangSmith，使用虚构数据验证真实模型调用和追踪。
 - 将开发环境与密钥保存在本地；跨设备数据同步需另行设计。
