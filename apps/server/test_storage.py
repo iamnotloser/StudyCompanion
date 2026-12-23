@@ -35,6 +35,26 @@ class StorageDisabledTest(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("STUDY_TEST_POSTGRES") == "1", "requires local development PostgreSQL")
 class StoragePostgresTest(unittest.TestCase):
+    def test_chat_confirmation_and_routine_are_atomic_and_idempotent(self):
+        port = int(os.getenv("STUDY_POSTGRES_PORT", "15433"))
+        url = f"postgresql://study:study_dev_only@127.0.0.1:{port}/study_companion"
+        plan_table, routine_table = "m2_chat_" + uuid4().hex, "m2_routine_" + uuid4().hex
+        plan_id = str(uuid4())
+        routine = {"start": "09:00", "end": "18:00", "unavailable": []}
+        payload = {"plan": {"routine": routine}, "save_routine": True}
+        with patch.dict(os.environ, {"DEV_STORAGE_ENABLED": "true", "DATABASE_URL": url}):
+            try:
+                result = storage.save_chat_plan(plan_id, payload, True, table=plan_table, routine_table=routine_table)
+                self.assertEqual(storage.get_routine(table=routine_table), routine)
+                self.assertEqual(storage.save_chat_plan(plan_id, payload, True, table=plan_table, routine_table=routine_table), result)
+                with self.assertRaises(storage.PlanConflictError):
+                    storage.save_chat_plan(plan_id, {"plan": {"routine": {"start": "08:00"}}, "save_routine": True}, True, table=plan_table, routine_table=routine_table)
+                self.assertEqual(storage.get_routine(table=routine_table), routine)
+            finally:
+                with psycopg2.connect(url) as conn, conn.cursor() as cursor:
+                    for table in (plan_table, routine_table):
+                        cursor.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(sql.Identifier(table)))
+
     def test_routine_and_schedule_persist_without_affecting_existing_tables(self):
         port = int(os.getenv("STUDY_POSTGRES_PORT", "15433"))
         url = f"postgresql://study:study_dev_only@127.0.0.1:{port}/study_companion"

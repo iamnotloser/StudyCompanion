@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+from datetime import datetime
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -12,9 +13,10 @@ from uuid import UUID
 load_dotenv(Path(__file__).resolve().parents[3] / ".env", override=False)
 
 from .graph import graph
-from . import memory, storage
+from . import focus, memory, storage
 from .planner import PlanItem
 from .scheduling import Routine, ScheduleRequest, schedule
+from .conversation import ConversationRequest, ProposedPlan, chat_graph, validate_plan_time
 
 app = FastAPI(title="Study Companion M0", version="0.1.0")
 app.add_middleware(
@@ -47,6 +49,22 @@ class ConfirmScheduleRequest(BaseModel):
     request: ScheduleRequest
     notes: list[PlanItem] = Field(min_length=1, max_length=20)
     mode: Literal["mock", "openai"]
+
+
+class ConfirmChatPlanRequest(BaseModel):
+    id: UUID
+    plan: ProposedPlan
+    save_routine: bool = False
+
+
+class StartFocusRequest(BaseModel):
+    id: UUID
+    plan_id: UUID
+    task_index: int = Field(ge=0, le=19)
+
+
+class ExtendFocusRequest(BaseModel):
+    minutes: int = Field(ge=1, le=120)
 
 
 @app.get("/health")
@@ -145,6 +163,100 @@ def get_schedules():
         return {"schedules": storage.list_schedules()}
     except Exception:
         raise HTTPException(status_code=503, detail="无法读取计划，请检查本地数据库。") from None
+
+
+@app.post("/api/dev/conversation")
+def converse(request: ConversationRequest):
+    try:
+        saved_routine = storage.get_routine()
+        saved_memories = []
+        if request.use_memory:
+            hits = memory.get_memory().search(request.messages[-1].content, filters={"user_id": memory.DEV_USER}, top_k=3)
+            saved_memories = [str(item["memory"])[:1000] for item in hits["results"] if item.get("memory")]
+        result = chat_graph.invoke({"request": request, "routine": saved_routine, "memories": saved_memories})["result"]
+        return result.model_dump(mode="json")
+    except Exception:
+        raise HTTPException(status_code=503, detail="暂时无法生成回复，请检查本地数据库和模型配置后重试。") from None
+
+
+@app.get("/api/dev/memory-availability")
+def memory_availability():
+    return {"available": os.getenv("DEV_MEMORY_ENABLED", "").strip().lower() == "true"
+            and os.getenv("DEV_STORAGE_ENABLED", "").strip().lower() == "true"
+            and bool(os.getenv("OPENAI_API_KEY", "").strip())
+            and bool(os.getenv("MEM0_EMBEDDING_MODEL", "").strip())
+            and bool(os.getenv("MEM0_EMBEDDING_DIMENSIONS", "").strip())}
+
+
+@app.post("/api/dev/chat-plans")
+def confirm_chat_plan(payload: ConfirmChatPlanRequest):
+    try:
+        validate_plan_time(payload.plan, datetime.now())
+    except ValueError:
+        raise HTTPException(status_code=422, detail="计划时间已过，请重新生成。") from None
+    data = {"plan": payload.plan.model_dump(mode="json"), "save_routine": payload.save_routine}
+    try:
+        return storage.save_chat_plan(str(payload.id), data, payload.save_routine)
+    except storage.PlanConflictError:
+        raise HTTPException(status_code=409, detail="计划编号已使用，请重新生成草案。") from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法保存计划，请检查本地数据库。") from None
+
+
+@app.get("/api/dev/chat-plans")
+def get_chat_plans():
+    try:
+        return {"plans": storage.list_chat_plans()}
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法读取计划，请检查本地数据库。") from None
+
+
+@app.get("/api/dev/focus")
+def get_focus():
+    try:
+        return focus.status()
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法读取专注状态。") from None
+
+
+@app.post("/api/dev/focus")
+def start_focus(payload: StartFocusRequest):
+    try:
+        return focus.start(payload.id, payload.plan_id, payload.task_index)
+    except focus.FocusConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法开始专注，请检查本地数据库。") from None
+
+
+@app.post("/api/dev/focus/{session_id}/extend")
+def extend_focus(session_id: UUID, payload: ExtendFocusRequest):
+    try:
+        return focus.extend(session_id, payload.minutes)
+    except focus.FocusConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法延长计时。") from None
+
+
+@app.post("/api/dev/focus/{session_id}/complete")
+def complete_focus(session_id: UUID):
+    try:
+        return focus.finish(session_id, completed=True)
+    except focus.FocusConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法保存完成状态。") from None
+
+
+@app.post("/api/dev/focus/{session_id}/cancel")
+def cancel_focus(session_id: UUID):
+    try:
+        return focus.finish(session_id, completed=False)
+    except focus.FocusConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法结束当前专注。") from None
 
 
 @app.get("/api/dev/memories")

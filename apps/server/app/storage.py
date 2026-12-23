@@ -104,3 +104,28 @@ def list_schedules(*, table: str = "dev_schedules"):
         cursor.execute(sql.SQL("CREATE TABLE IF NOT EXISTS {} (id UUID PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())").format(sql.Identifier(table)))
         cursor.execute(sql.SQL("SELECT id, data, created_at FROM {} ORDER BY created_at DESC, id DESC LIMIT 50").format(sql.Identifier(table)))
         return [{"id": str(row[0]), **row[1], "created_at": row[2].isoformat()} for row in cursor.fetchall()]
+
+
+def save_chat_plan(plan_id: str, data: dict, save_routine_setting: bool, *, table: str = "dev_chat_plans", routine_table: str = "dev_routine"):
+    with connection() as conn, conn.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (table,))
+        cursor.execute(sql.SQL("CREATE TABLE IF NOT EXISTS {} (id UUID PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())").format(sql.Identifier(table)))
+        cursor.execute(sql.SQL("INSERT INTO {} (id, data) VALUES (%s, %s) ON CONFLICT (id) DO NOTHING").format(sql.Identifier(table)), (plan_id, Json(data)))
+        inserted = cursor.rowcount == 1
+        cursor.execute(sql.SQL("SELECT data, created_at FROM {} WHERE id = %s").format(sql.Identifier(table)), (plan_id,))
+        saved, created = cursor.fetchone()
+        if saved != data:
+            raise PlanConflictError("Plan ID already used for different contents")
+        if inserted and save_routine_setting:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (routine_table,))
+            cursor.execute(sql.SQL("CREATE TABLE IF NOT EXISTS {} (id BOOLEAN PRIMARY KEY DEFAULT true CHECK (id), data JSONB NOT NULL)").format(sql.Identifier(routine_table)))
+            cursor.execute(sql.SQL("INSERT INTO {} (id, data) VALUES (true, %s) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data").format(sql.Identifier(routine_table)), (Json(data["plan"]["routine"]),))
+        return {"id": plan_id, **saved, "created_at": created.isoformat()}
+
+
+def list_chat_plans():
+    with connection() as conn, conn.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("dev_chat_plans",))
+        cursor.execute("CREATE TABLE IF NOT EXISTS dev_chat_plans (id UUID PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+        cursor.execute("SELECT id, data, created_at FROM dev_chat_plans ORDER BY created_at DESC, id DESC LIMIT 50")
+        return [{"id": str(row[0]), **row[1], "created_at": row[2].isoformat()} for row in cursor.fetchall()]

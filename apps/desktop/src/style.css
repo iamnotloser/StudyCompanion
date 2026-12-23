@@ -8,7 +8,8 @@ p { color: #5c7064; line-height: 1.7; }
 .badge { color: #548664; font-weight: 700; font-size: 13px; }
 .notice { padding: 12px 14px; border-radius: 10px; background: #f1f6ef; font-size: 14px; }
 label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 8px; flex: 1; min-width: 0; }
-input, select { width: 100%; padding: 12px; margin-top: 7px; border: 1px solid #cfded1; border-radius: 10px; font-size: 15px; background: white; color: #24362d; }
+input, select, textarea { width: 100%; padding: 12px; margin-top: 7px; border: 1px solid #cfded1; border-radius: 10px; font: inherit; font-size: 15px; background: white; color: #24362d; }
+textarea { resize: vertical; line-height: 1.6; }
 button { margin: 16px 8px 0 0; padding: 12px 18px; border: 0; border-radius: 10px; background: #397b55; color: white; font-size: 15px; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 button.secondary { background: #e9f0e8; color: #345640; }
@@ -30,4 +31,26 @@ button.text-button { margin: 10px 0 0; padding: 4px 8px; color: #586d5f; backgro
 .unscheduled { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: #fff6e8; }
 .unscheduled p { margin: 5px 0 0; font-size: 13px; }
 .error { padding: 10px; color: #8b392d; background: #fff0eb; border-radius: 8px; }
+.chat { display: flex; flex-direction: column; gap: 12px; margin: 24px 0; }
+.bubble { max-width: 88%; padding: 14px 17px; border-radius: 16px; overflow-wrap: anywhere; }
+.bubble strong { font-size: 13px; color: #3f6c50; }
+.bubble p { margin: 5px 0 0; white-space: pre-wrap; }
+.bubble.assistant { align-self: flex-start; background: #f0f6ed; }
+.bubble.user { align-self: flex-end; background: #e8f1fa; }
+.composer { margin-top: 22px; }
+.plan-meta { font-weight: 600; }
+.companion-card { display: flex; align-items: center; gap: 24px; margin: 22px 0; padding: 20px; border-radius: 16px; background: #edf5e9; }
+.pet { position: relative; display: grid; place-items: center; flex: 0 0 94px; width: 94px; height: 94px; border-radius: 48% 48% 42% 42%; background: #9ac89d; color: #294c35; box-shadow: inset 0 -7px 0 #7eb383; animation: pet-breathe 3.5s ease-in-out infinite; }
+.pet-face { font-size: 26px; }
+.scarf { position: absolute; bottom: 0; color: #dd775e; font-size: 38px; line-height: 1; }
+.flower { position: absolute; top: -9px; right: -2px; color: #df8c8c; font-size: 30px; }
+.focus-panel { min-width: 0; flex: 1; }
+.focus-panel h2 { margin: 0 0 8px; }
+.focus-panel p { margin: 5px 0; }
+.clock { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 6px 0; }
+.small-button { padding: 7px 11px; margin-top: 4px; font-size: 13px; }
+.completed { display: inline-block; margin-top: 5px; color: #397b55; font-size: 13px; font-weight: 600; }
+@media (max-width: 480px) { .companion-card { align-items: flex-start; gap: 14px; } .pet { flex-basis: 68px; width: 68px; height: 68px; } .pet-face { font-size: 20px; } }
+@keyframes pet-breathe { 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .pet { animation: none; } }
 @media (max-width: 600px) { main { margin: 0; padding: 25px 20px; border-radius: 0; min-height: 100vh; } .block-row { flex-wrap: wrap; } }
