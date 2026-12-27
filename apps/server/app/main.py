@@ -3,7 +3,7 @@ import os
 from datetime import datetime
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Annotated
@@ -13,7 +13,7 @@ from uuid import UUID
 load_dotenv(Path(__file__).resolve().parents[3] / ".env", override=False)
 
 from .graph import graph
-from . import focus, memory, storage
+from . import focus, memory, storage, voice, supervision
 from .planner import PlanItem
 from .scheduling import Routine, ScheduleRequest, schedule
 from .conversation import ConversationRequest, ProposedPlan, chat_graph, validate_plan_time
@@ -67,9 +67,52 @@ class ExtendFocusRequest(BaseModel):
     minutes: int = Field(ge=1, le=120)
 
 
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000, pattern=r".*\S.*")
+
+
+class SupervisionConsent(BaseModel):
+    consent: Literal[True]
+
+
+class SupervisionHeartbeat(BaseModel):
+    lease: str = Field(min_length=32, max_length=128)
+
+
+@app.post("/api/dev/voice/transcribe")
+async def transcribe_voice(request: Request):
+    data = bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data) > voice.MAX_WAV_BYTES:
+            raise HTTPException(status_code=413, detail="录音过长，请缩短后重试。")
+    try:
+        from starlette.concurrency import run_in_threadpool
+        text = await run_in_threadpool(voice.transcribe_cloud, bytes(data))
+        return {"text": text}
+    except ValueError:
+        raise HTTPException(status_code=422, detail="无法读取录音，请重试。") from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="云端语音识别暂时不可用，请检查网络与服务配置。") from None
+
+
+@app.post("/api/dev/voice/speech")
+def speak(payload: SpeechRequest):
+    try:
+        audio = voice.synthesize(payload.text.strip())
+        return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    except Exception:
+        raise HTTPException(status_code=503, detail="语音回复暂时不可用，文字回复仍可使用。") from None
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "mode": os.getenv("APP_MODE", "mock").strip().lower()}
+
+
+@app.get("/api/dev/identity")
+def dev_identity():
+    return {"service": "study-companion-dev"}
 
 
 @app.post("/api/dev/plan")
@@ -219,6 +262,40 @@ def get_focus():
         raise HTTPException(status_code=503, detail="无法读取专注状态。") from None
 
 
+@app.get("/api/dev/supervision")
+def get_supervision():
+    return supervision.status()
+
+
+@app.post("/api/dev/supervision/start")
+def start_supervision(payload: SupervisionConsent, request: Request):
+    origin = request.headers.get("origin")
+    if origin and origin not in {"http://localhost:19000", "http://127.0.0.1:19000", "http://tauri.localhost"}:
+        raise HTTPException(status_code=403, detail="来源不受支持。")
+    try:
+        return supervision.start()
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="无法启动监督，请检查本地服务。") from None
+
+
+@app.post("/api/dev/supervision/stop")
+def stop_supervision():
+    return supervision.stop()
+
+
+@app.post("/api/dev/supervision/heartbeat")
+def supervision_heartbeat(payload: SupervisionHeartbeat, request: Request):
+    origin = request.headers.get("origin")
+    if origin and origin not in {"http://localhost:19000", "http://127.0.0.1:19000", "http://tauri.localhost"}:
+        raise HTTPException(status_code=403, detail="来源不受支持。")
+    try:
+        return supervision.heartbeat(payload.lease)
+    except ValueError:
+        raise HTTPException(status_code=409, detail="监督已停止或连接已失效。") from None
+
+
 @app.post("/api/dev/focus")
 def start_focus(payload: StartFocusRequest):
     try:
@@ -242,7 +319,9 @@ def extend_focus(session_id: UUID, payload: ExtendFocusRequest):
 @app.post("/api/dev/focus/{session_id}/complete")
 def complete_focus(session_id: UUID):
     try:
-        return focus.finish(session_id, completed=True)
+        result = focus.finish(session_id, completed=True)
+        supervision.stop_for_session(session_id)
+        return result
     except focus.FocusConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except Exception:
@@ -252,7 +331,9 @@ def complete_focus(session_id: UUID):
 @app.post("/api/dev/focus/{session_id}/cancel")
 def cancel_focus(session_id: UUID):
     try:
-        return focus.finish(session_id, completed=False)
+        result = focus.finish(session_id, completed=False)
+        supervision.stop_for_session(session_id)
+        return result
     except focus.FocusConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except Exception:

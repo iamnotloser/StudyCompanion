@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import { VoiceControls, useSpeechReply } from "./VoiceControls";
+import { FloatingCompanion } from "./FloatingCompanion";
+import { invoke } from "@tauri-apps/api/core";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Block = { start: string; end: string };
@@ -17,7 +20,6 @@ type MemoryItem = { id: string; memory: string };
 const api = "http://127.0.0.1:19001";
 const displayTime = (value: string) => value.slice(0, 5);
 const localNow = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`; };
-const priority = { high: "高", medium: "中", low: "低" };
 
 function PlanView({ plan, onStart, busy, completedIndices = [] }: { plan: Plan; onStart?: (index: number) => void; busy?: boolean; completedIndices?: number[] }) {
   const scheduled = plan.tasks.map((task, index) => ({ task, index })).filter(x => x.task.start !== null).sort((a,b) => a.task.start!.localeCompare(b.task.start!));
@@ -26,7 +28,7 @@ function PlanView({ plan, onStart, busy, completedIndices = [] }: { plan: Plan; 
     <p className="plan-meta">{plan.date} · 学习时段 {displayTime(plan.routine.start)}–{displayTime(plan.routine.end)}</p>
     {plan.routine.unavailable.length > 0 && <p className="hint">避开的时段：{plan.routine.unavailable.map(b => `${displayTime(b.start)}–${displayTime(b.end)}`).join("、")}</p>}
     {scheduled.length > 0 ? <ol className="timeline">{scheduled.map(({task: t, index}) => <li key={index}>
-      <strong>{displayTime(t.start!)}–{displayTime(t.end!)} · {t.title}</strong><span>{t.duration_minutes} 分钟 · 建议优先级{priority[t.priority]}</span><p>{t.note}</p>
+      <strong>{displayTime(t.start!)}–{displayTime(t.end!)} · {t.title}</strong><span>{t.duration_minutes} 分钟</span>
       {onStart && (completedIndices.includes(index) ? <span className="completed">已完成 ✓</span> : <button className="secondary small-button" disabled={busy} onClick={() => onStart(index)}>开始专注</button>)}
     </li>)}</ol> : <p>当前没有能安排进时段的任务。</p>}
     {pending.length > 0 && <div className="unscheduled"><strong>暂时安排不下</strong><ul>{pending.map((t,i) => <li key={i}>{t.title}（{t.duration_minutes} 分钟）</li>)}</ul><p>可以继续告诉我你想怎么调整。</p></div>}
@@ -54,6 +56,8 @@ function App() {
   const [memories, setMemories] = useState<MemoryItem[] | null>(null);
   const [now, setNow] = useState(Date.now());
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const speech = useSpeechReply();
+  const desktop = "__TAURI_INTERNALS__" in window;
 
   async function loadSaved() {
     try {
@@ -69,6 +73,14 @@ function App() {
     void loadSaved();
   }, []);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      fetch(`${api}/api/dev/focus`).then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(data => {
+        setFocus(data.session); setCompleted(data.completed_count); setCompletedTasks(data.completed_tasks);
+      }).catch(() => {});
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   async function focusAction(path: string, body?: object) {
     setBusy(true); setNotice("");
@@ -137,6 +149,7 @@ function App() {
       setMessages([...next, { role: "assistant", content: context }]);
       setInput("");
       setDraft(data.plan ? { id: crypto.randomUUID(), plan: data.plan } : null);
+      void speech.speak(data.reply);
     } catch { setNotice("这次没有收到可用的回复，请检查服务后重试；你的文字还在输入框中。"); }
     finally { setPending(""); setBusy(false); }
   }
@@ -162,51 +175,49 @@ function App() {
   }
 
   return <main>
-    <header><div className="badge">开发预览 · 单机测试</div><h1>学习小伙伴</h1><p>直接告诉我你想学什么、什么时候有空，我们一起安排。</p></header>
-    <p className="notice">{mode === "openai" ? "当前使用云模型。对话内容和已保存作息会发送给配置的模型服务商，可能产生费用；若启用 LangSmith 追踪，内容也会发送至追踪服务。请先使用虚构信息测试。" : mode === "mock" ? "当前为模拟模式；请先配置云模型，才能对话规划。" : "暂时无法确认模型状态，请检查本地服务。"}</p>
+    <header className="app-header"><div className="brand"><span className="brand-mark" aria-hidden="true">✳</span><h1>学习小伙伴</h1></div><div className="header-actions">{desktop && <button className="secondary small-button" onClick={() => invoke("show_companion").catch(() => setNotice("无法打开悬浮窗口，请重启桌面程序。"))}>打开悬浮搭子</button>}<span className="header-status">{mode === "openai" ? "云模型模式" : mode === "mock" ? "模拟模式" : "服务未连接"}</span></div></header>
+    <details className="privacy-details"><summary>数据与服务说明</summary><p className="hint">{mode === "openai" ? "对话内容和已保存作息会发送给配置的模型服务商，可能产生费用；若启用 LangSmith 追踪，内容也会发送至追踪服务。请先使用虚构信息测试。" : mode === "mock" ? "当前为模拟模式；请先配置云模型，才能对话规划。" : "暂时无法确认模型状态，请检查本地服务。"}</p></details>
     {storageError && <p className="error" role="alert">{storageError}</p>}
     <section className="companion-card" aria-label="学习小伙伴和专注计时">
-      <div className="pet" aria-label={completed >= 3 ? "小伙伴戴着围巾和小花" : completed >= 1 ? "小伙伴戴着围巾" : "小伙伴"}>
-        <span className="pet-face">•ᴗ•</span>{completed >= 1 && <span className="scarf">▰</span>}{completed >= 3 && <span className="flower">✿</span>}
-      </div>
-      <div className="focus-panel"><h2>我陪你一起学</h2>
+      <div className="pet-scene" aria-hidden="true"><span className="spark spark-one">✦</span><div className="pet"><span className="pet-face">•ᴗ•</span>{completed >= 1 && <span className="scarf">▰</span>}{completed >= 3 && <span className="flower">✿</span>}</div><span className="spark spark-two">✳</span></div>
+      <div className="focus-panel"><span className="eyebrow">你的学习搭子</span><h2>{focus ? "专注时间" : <>今天，<br/>想学点什么？</>}</h2>
         {focus ? <><strong>{focus.title}</strong><div className="clock" aria-label="剩余时间">{clock}</div>
           <p className="hint">{remaining === 0 ? "时间到啦，完成了吗？也可以再延长一会儿。" : "按自己的节奏来，完成后告诉我。"} </p>
           <button disabled={busy} onClick={() => focusAction(`/api/dev/focus/${focus.id}/complete`)}>我完成了</button>
           <button className="secondary" disabled={busy} onClick={() => focusAction(`/api/dev/focus/${focus.id}/extend`, { minutes: 5 })}>延长 5 分钟</button>
           <button className="secondary" disabled={busy} onClick={() => focusAction(`/api/dev/focus/${focus.id}/cancel`)}>结束本次专注</button>
-        </> : <p>确认计划后，可以从任务旁边开始专注。</p>}
-        {completed >= 3 ? <p className="hint">你的陪伴让小伙伴有了围巾和一朵花。</p> : completed >= 1 ? <p className="hint">小伙伴获得了一条围巾。</p> : <p className="hint">完成任务后，小伙伴会慢慢发生变化。</p>}
+        </> : <p>说给我听，我们一起安排。</p>}
+        {completed >= 3 ? <p className="hint">小伙伴有了围巾和一朵花。</p> : completed >= 1 ? <p className="hint">小伙伴获得了一条围巾。</p> : null}
       </div>
     </section>
-    <section className="chat" aria-label="和学习小伙伴对话">
-      <div className="bubble assistant"><strong>学习小伙伴</strong><p>你好！告诉我你有哪些学习任务、什么时候有空就好。如果信息不够，我会再问你。</p></div>
+    {(messages.length > 0 || pending) && <section className="chat" aria-label="和学习小伙伴对话">
       {routine && <p className="hint">已有一份确认过的作息；你也可以直接告诉我这次要怎么调整。</p>}
       {messages.map((m, i) => <div className={`bubble ${m.role}`} key={i}><strong>{m.role === "user" ? "你" : "学习小伙伴"}</strong><p>{m.role === "assistant" ? showReply(m.content) : m.content}</p>{m.role === "user" && memoryAvailable && <button type="button" className="text-button" disabled={busy || m.content.length > 1000} onClick={() => remember(m.content)}>记住这整条消息</button>}</div>)}
       {pending && <div className="bubble user"><strong>你</strong><p>{pending}</p></div>}
       {busy && pending && <p className="hint" role="status">正在思考…</p>}
-    </section>
-    <section className="memory-controls" aria-label="记忆设置">
-      <button type="button" className="secondary small-button" aria-pressed={useMemory} disabled={busy || !memoryAvailable} onClick={() => setUseMemory(!useMemory)}>使用已保存记忆：{useMemory ? "开" : "关"}</button>
-      <button type="button" className="secondary small-button" disabled={busy || !memoryAvailable} onClick={showMemories}>查看记忆</button>
-      <p className="hint">{memoryAvailable ? "点击消息下方的“记住”才会保存整条消息并发送给向量服务。打开记忆检索后，新消息会发送给向量服务，相关记忆会提供给模型。" : "记忆服务尚未配置；当前对话不会自动保存为记忆。"}</p>
-      {memories !== null && <div><strong>已保存的记忆</strong>{memories.length === 0 ? <p className="hint">还没有记忆。</p> : <ul>{memories.map(m => <li key={m.id}>{m.memory} <button type="button" className="text-button" disabled={busy} onClick={() => forget(m.id)}>删除</button></li>)}</ul>}<p className="hint">删除会移除检索记录，但本机操作历史可能仍保留原文。</p></div>}
-    </section>
+    </section>}
     {draft && <section className="card" aria-labelledby="draft-heading"><h2 id="draft-heading">待你确认的计划</h2><p className="hint">这是大模型提出的草案，请看看时间和假设是否合适；你可以继续对话修改。</p><PlanView plan={draft.plan} />
       <button disabled={busy} onClick={() => confirm(false)}>确认并保存计划</button>
       <button className="secondary" disabled={busy} onClick={() => confirm(true)}>确认并记住这份作息</button>
       <p className="hint">选择“记住作息”会把上面的学习和不可学习时段保存到本机，以后对话可参考。</p></section>}
-    <form onSubmit={send} className="composer"><label htmlFor="message">告诉我你的安排</label><textarea ref={inputRef} id="message" value={input} maxLength={4000} disabled={busy} onChange={e => setInput(e.target.value)} placeholder="例如：明天下午两点到五点有空，想复习英语一小时，再练习 Python 半小时。" rows={3} />
-      <button disabled={busy || !input.trim() || mode === "unknown"}>发送</button><button type="button" className="secondary" disabled={busy || messages.length === 0} onClick={() => { setMessages([]); setDraft(null); setNotice("已开始新对话，已保存的计划和作息仍在本机。"); }}>开始新对话</button>
-      <p className="hint">当前对话只在本次窗口中保留；确认的计划会保存到本机。</p></form>
+    <form onSubmit={send} className="composer"><div className="composer-heading"><div><span className="eyebrow">从这里开始</span><label htmlFor="message">说说你的计划</label></div><span className="composer-subtitle">语音 / 文字</span></div><div className="composer-actions"><VoiceControls disabled={busy} onText={text => { setInput(previous => (previous ? `${previous}\n${text}` : text).slice(0, 4000)); inputRef.current?.focus(); }} /></div><div className="input-row"><textarea ref={inputRef} id="message" value={input} maxLength={4000} disabled={busy} onChange={e => setInput(e.target.value)} placeholder="也可以在这里输入…" rows={2} /><button className="send-button" aria-label="发送消息" disabled={busy || !input.trim() || mode === "unknown"}>发送 <span aria-hidden="true">↗</span></button></div>
+      <div className="composer-tools"><button type="button" className="text-button" disabled={busy || messages.length === 0} onClick={() => { setMessages([]); setDraft(null); setNotice("已开始新对话，已保存的计划和作息仍在本机。"); }}>开始新对话</button><button type="button" className="text-button" aria-pressed={speech.enabled} onClick={speech.toggle}>语音回复：{speech.enabled ? "开" : "关"}</button></div><p className="hint privacy-note">语音识别和语音回复使用 AGICTO，录音及回复文字会发送至服务商，可能产生费用。</p>{speech.status && <p role="status" className="hint">{speech.status}</p>}{speech.url && <audio key={speech.url} controls autoPlay src={speech.url}>你的浏览器不支持音频播放。</audio>}</form>
     <p role="status" aria-live="polite">{notice}</p>
-    <section aria-labelledby="saved-heading"><h2 id="saved-heading">已保存的计划</h2>
+    <details className="memory-controls disclosure"><summary>记忆与偏好 <span>{useMemory ? "已开启" : "按需开启"}</span></summary>
+      <button type="button" className="secondary small-button" aria-pressed={useMemory} disabled={busy || !memoryAvailable} onClick={() => setUseMemory(!useMemory)}>使用已保存记忆：{useMemory ? "开" : "关"}</button>
+      <button type="button" className="secondary small-button" disabled={busy || !memoryAvailable} onClick={showMemories}>查看记忆</button>
+      <p className="hint">{memoryAvailable ? "点击消息下方的“记住”才会保存整条消息并发送给向量服务。打开记忆检索后，新消息会发送给向量服务，相关记忆会提供给模型。" : "记忆服务尚未配置；当前对话不会自动保存为记忆。"}</p>
+      {memories !== null && <div><strong>已保存的记忆</strong>{memories.length === 0 ? <p className="hint">还没有记忆。</p> : <ul>{memories.map(m => <li key={m.id}>{m.memory} <button type="button" className="text-button" disabled={busy} onClick={() => forget(m.id)}>删除</button></li>)}</ul>}<p className="hint">删除会移除检索记录，但本机操作历史可能仍保留原文。</p></div>}
+    </details>
+    <details className="disclosure saved-plans"><summary>已保存的计划 <span>{plans.length + previous.length + legacy.length} 份</span></summary><section aria-label="已保存的计划">
       {!plans.length && !previous.length && !legacy.length && !storageError && <p>还没有保存的计划。</p>}
       {plans.map(p => <article className="card" key={p.id}><time dateTime={p.created_at}>保存于 {new Date(p.created_at).toLocaleString("zh-CN")}</time><PlanView plan={p.plan} busy={busy || !!focus} completedIndices={completedTasks.filter(t => t.plan_id === p.id).map(t => t.task_index)} onStart={index => startFocus(p.id, index)} /><button className="secondary small-button" disabled={busy} onClick={() => prepareAdjustment(p.plan)}>和我调整这份计划</button></article>)}
-      {previous.length > 0 && <><h3>以前的计划</h3>{previous.map(p => <article className="card" key={p.id}><p>{p.schedule.date}</p>{p.schedule.tasks.map((t,i) => <p key={i}><strong>{t.start}–{t.end} {t.title}</strong>：{t.note}</p>)}{p.schedule.unscheduled.map((t,i) => <p key={i}>未安排：{t.title}</p>)}</article>)}</>}
-      {legacy.length > 0 && <><h3>早期保存的草案</h3>{legacy.map(p => <article className="card" key={p.id}>{p.tasks.map((t,i) => <p key={i}><strong>{t.title}</strong>：{t.note}</p>)}</article>)}</>}
+      {previous.length > 0 && <><h3>以前的计划</h3>{previous.map(p => <article className="card" key={p.id}><p>{p.schedule.date}</p>{p.schedule.tasks.map((t,i) => <p key={i}><strong>{t.start}–{t.end} {t.title}</strong></p>)}{p.schedule.unscheduled.map((t,i) => <p key={i}>未安排：{t.title}</p>)}</article>)}</>}
+      {legacy.length > 0 && <><h3>早期保存的草案</h3>{legacy.map(p => <article className="card" key={p.id}>{p.tasks.map((t,i) => <p key={i}><strong>{t.title}</strong></p>)}</article>)}</>}
       <p className="hint">计划和作息保存在本机，不会自动同步到其他设备。</p>
-    </section>
+    </section></details>
   </main>;
 }
-createRoot(document.getElementById("root")!).render(<React.StrictMode><App /></React.StrictMode>);
+const floating = window.location.hash === "#floating";
+if (floating) document.body.classList.add("floating-page");
+createRoot(document.getElementById("root")!).render(<React.StrictMode>{floating ? <FloatingCompanion /> : <App />}</React.StrictMode>);

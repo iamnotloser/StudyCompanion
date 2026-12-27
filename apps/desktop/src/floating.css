@@ -1,0 +1,66 @@
+html:has(body.floating-page), body.floating-page, body.floating-page #root { width: 100%; height: 100%; margin: 0; background: transparent; overflow: hidden; }
+body.floating-page { font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; }
+body.floating-page .floating-shell { box-sizing: border-box; width: 100%; height: 100%; min-height: 0; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.pet-canvas { position: relative; width: 100%; height: 100%; transform-origin: 50% 90%; animation: companion-sway 3.6s ease-in-out infinite; }
+.pet-canvas:hover, .pet-canvas:focus-within { animation-play-state: paused; }
+@keyframes companion-sway { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-3px) rotate(1deg); } }
+@media (prefers-reduced-motion: reduce) { .pet-canvas { animation: none; } }
+.pet-visual { position: relative; width: 100%; height: calc(100% - 74px); }
+.is-expanded .pet-visual { height: calc(100% - 40px); }
+.pet-toolbar { display: flex; align-items: center; justify-content: center; gap: 2px; box-sizing: border-box; width: calc(100% - 8px); height: 32px; margin: 36px 4px 6px; padding: 3px; border-radius: 11px; background: #342b40ed; }
+.is-expanded .pet-toolbar { margin-top: 2px; }
+.pet-toolbar button { flex: 1; min-width: 0; height: 26px; margin: 0; padding: 0 2px; border: 0; border-radius: 7px; background: transparent; color: #fff; font-size: 11px; white-space: nowrap; }
+.pet-toolbar button:hover:not(:disabled) { background: #ffffff25; }
+.pet-toolbar button:disabled { opacity: .55; }
+.pet-toolbar button:focus-visible { outline: 2px solid #f8d884; outline-offset: -2px; }
+.pet-art { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
+.pet-drag { position: absolute; top: 2%; left: 19%; width: 62%; height: 35%; cursor: grab; }
+.pet-drag:active { cursor: grabbing; }
+.pet-hide { position: absolute; top: 4%; right: 5%; z-index: 3; width: 30px; height: 30px; margin: 0; padding: 0; border: 1px solid #ffffff88; border-radius: 50%; background: #493d58cc; color: white; font-size: 20px; line-height: 1; }
+.pet-board { position: absolute; top: 100%; left: 4%; width: 92%; height: 34px; box-sizing: border-box; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px 5px; border-radius: 9px; background: #304b3fed; }
+.pet-board .pet-compact-board { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; width: 100%; height: 100%; padding: 0; background: transparent; border: 0; color: #fff; }
+.pet-compact-board strong { color: #fff; font-size: 14px; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.pet-compact-board span { color: #fff; font-size: 13px; line-height: 1.15; }
+.pet-compact-board small { color: #eaddeb; font-size: 9px; }
+.pet-compact-board .pet-compact-task { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 13px; font-weight: 700; }
+.pet-compact-board .pet-compact-task[data-length="medium"], .pet-compact-board .pet-compact-task[data-length="long"] { font-size: 12px; }
+.pet-inline-voice { display: flex; width: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.pet-inline-voice > span { font-size: 12px; font-weight: 700; }
+.pet-inline-voice .voice-controls { width: 100%; text-align: center; }
+.pet-inline-voice .voice-controls button { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 28px; min-height: 25px; margin: 1px; padding: 2px 5px; font-size: 10px; }
+.pet-inline-voice .voice-controls svg { width: 16px; height: 16px; }
+.pet-inline-voice .voice-controls p { position: absolute; left: 0; bottom: 100%; width: 100%; box-sizing: border-box; margin: 0 0 3px; padding: 4px; border-radius: 6px; background: #304b3fed; color: #fff; font-size: 10px; line-height: 1.2; }
+.is-compact .pet-hide { width: 22px; height: 22px; font-size: 15px; }
+.pet-board-label { color: #e7d9ee; font-size: 11px; }
+.pet-board-task { max-width: 100%; color: #fff; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; text-align: center; }
+.pet-board-clock { color: #fff; font-size: 21px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.pet-board-idle { margin: 8px 0; color: #fff; text-align: center; font-size: 17px; font-weight: 700; }
+.pet-board-idle small { display: block; margin-top: 4px; color: #e8dced; font-size: 11px; font-weight: 400; }
+.pet-board-actions, .pet-board-nav { display: flex; justify-content: center; gap: 6px; width: 100%; }
+.pet-board-nav { margin-top: 6px; }
+.pet-board button { margin: 0; padding: 3px 7px; border: 1px solid #d3c4dc; border-radius: 7px; background: #f7eff9; color: #40314e; font-size: 11px; line-height: 1.25; }
+.pet-board button:disabled { opacity: .55; }
+.pet-board-nav button { background: transparent; color: #fff; }
+.pet-status { margin: 4px 0 0; color: #fff; font-size: 10px; line-height: 1.2; text-align: center; }
+.pet-error { color: #ffd1c5 !important; }
+.pet-panel { width: 100%; height: 100%; overflow-y: auto; padding: 2px; box-sizing: border-box; color: #fff; font-size: 11px; scrollbar-color: #cbb6d5 transparent; }
+.pet-panel-heading { position: sticky; top: -2px; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 3px 0; background: #493950; }
+.pet-panel-heading strong { color: #fff; font-size: 13px; }
+.pet-canvas:has(.floating-chat) .pet-board, .pet-canvas:has(.floating-monitor) .pet-board { top: 22%; left: 8%; width: 84%; height: 66%; padding: 7px; border-radius: 12px; background: #493950f7; box-shadow: 0 3px 14px #281d3166; }
+.floating-chat-compose { padding: 3px 0 6px; }
+.floating-chat-compose .voice-privacy { margin: 2px 0; color: #f0e3f2; font-size: 10px; }
+.floating-chat-compose label { margin: 3px 0 0; }
+.floating-input-row { display: flex; align-items: center; gap: 5px; }
+.floating-input-row textarea { flex: 1; min-width: 0; }
+.floating-input-row > button { flex: 0 0 auto; }
+.floating-chat-compose .voice-controls p { margin: 2px 0; }
+.pet-panel p, .pet-panel label { margin: 6px 0; color: #fff; font-size: 11px; line-height: 1.4; }
+.pet-panel label { display: flex; gap: 5px; align-items: center; }
+.pet-panel input { width: auto; margin: 0; }
+.floating-chat textarea { display: block; box-sizing: border-box; width: 100%; min-height: 42px; margin: 5px 0; padding: 6px; border: 0; border-radius: 6px; resize: vertical; background: #fff; color: #30263a; font-size: 12px; }
+.pet-board .floating-chat .voice-button { display: inline-flex; width: auto; min-height: 30px; margin: 3px 5px 3px 0; padding: 5px 8px; background: #f7eff9; color: #40314e; font-size: 11px; }
+.floating-chat .floating-message, .floating-plan { padding: 6px; border-radius: 7px; background: #ffffff19; overflow-wrap: anywhere; }
+.floating-chat .floating-message strong, .floating-plan strong { color: #fff; }
+.floating-chat audio { display: block; width: 100%; height: 32px; margin-top: 5px; }
+.floating-chat .floating-speech { margin-top: 5px; }
+.pet-board button:focus-visible, .pet-hide:focus-visible, .pet-panel textarea:focus-visible { outline: 3px solid #f8d884; outline-offset: 2px; }

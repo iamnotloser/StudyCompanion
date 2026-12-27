@@ -16,10 +16,12 @@ class FocusApiTest(unittest.TestCase):
         client = TestClient(app)
         result = client.post(f"/api/dev/focus/{uuid4()}/extend", json={"minutes": -1})
         self.assertEqual(result.status_code, 422)
-        with patch("app.main.focus.finish", return_value={"session": None, "completed_count": 1}) as finish:
+        with patch("app.main.focus.finish", return_value={"session": None, "completed_count": 1}) as finish, \
+             patch("app.main.supervision.stop_for_session") as stop_monitor:
             result = client.post(f"/api/dev/focus/{uuid4()}/complete")
             self.assertEqual(result.status_code, 200)
             self.assertTrue(finish.call_args.kwargs["completed"])
+            stop_monitor.assert_called_once()
 
 
 @unittest.skipUnless(os.getenv("STUDY_TEST_POSTGRES") == "1", "requires local development PostgreSQL")

@@ -48,6 +48,14 @@ python -m venv .venv
 
 ## 5. 启动桌面开发窗口
 
+### 本机一键启动
+
+本机已安装 Docker Desktop、Python/Node 依赖并编译过桌面窗口时，先启动 Docker Desktop，再双击项目根目录的 `启动学习小伙伴.cmd`。脚本会检查端口、启动数据库和本地服务，然后打开桌面开发窗口；如果有问题，窗口会显示具体提示。也可以在项目根目录运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-preview.ps1`。
+
+这仍是开发预览，依赖本项目的 `.venv`、`node_modules`、桌面调试程序及 Docker 数据库；不是可直接分发的安装包。服务日志保存在未加入 Git 的 `.dev-tools/runtime`，其中可能含运行信息，不要直接公开分享。
+
+### 手动启动
+
 打开第二个 PowerShell，在项目根目录执行：
 
 ```powershell
